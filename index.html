@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Karavali Mail - Live Results</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+    <style>
+        /* Karavali Mail Theme */
+        body { font-family: 'Poppins', sans-serif; background-color: #222; margin: 0; padding: 0; color: #333; }
+        .header { background-color: #6d3a28; color: white; text-align: center; padding: 15px; font-size: 24px; font-weight: bold; font-family: serif; }
+        
+        /* Live Result Card */
+        .live-card { background: white; margin: 15px; padding: 15px; border-radius: 10px; text-align: center; border-left: 5px solid #b45f06; }
+        .m-name { color: #b45f06; font-size: 18px; font-weight: bold; text-transform: uppercase; }
+        .result-row { font-size: 22px; font-weight: bold; margin: 10px 0; letter-spacing: 2px; }
+
+        /* Chart & Penal Zones */
+        .zone-box { background: white; margin: 15px; padding: 20px; border-radius: 15px; text-align: center; }
+        .zone-title { color: #b45f06; font-size: 22px; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 15px; font-family: serif; }
+        .market-link { display: block; padding: 10px; color: #e67e22; text-decoration: none; font-size: 18px; font-weight: 500; cursor: pointer; }
+
+        /* Full Screen Chart View */
+        #chart_modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 1000; overflow-y: auto; }
+        .modal-header { background: #6d3a28; color: white; padding: 15px; text-align: center; position: sticky; top: 0; }
+        .chart-table { width: 100%; border-collapse: collapse; text-align: center; }
+        .chart-table th { padding: 10px 5px; font-size: 12px; border-bottom: 2px solid #333; background: #f9f9f9; }
+        .chart-table td { padding: 12px 2px; border-bottom: 1px solid #eee; font-size: 14px; }
+        
+        /* ದಿನಾಂಕ ತೆಗೆದು ಕೇವಲ ವಾರ ತೋರಿಸಲು ಸ್ಟೈಲ್ ಬದಲಾವಣೆ */
+        .date-cell { font-size: 13px; color: #b45f06; width: 22%; font-weight: bold; text-transform: uppercase; }
+        
+        .jodi-num { font-size: 22px; font-weight: bold; font-family: serif; }
+        .red { color: #b45f06; }
+    </style>
+</head>
+<body>
+
+    <div class="header">Hudko Mail</div>
+
+    <div id="live_results">
+        <p style="text-align:center; color:white;">ರಿಸಲ್ಟ್ ಲೋಡ್ ಆಗುತ್ತಿದೆ...</p>
+    </div>
+
+    <div class="zone-box">
+        <div class="zone-title">Chart Zone</div>
+        <div id="chart_links"></div>
+    </div>
+
+    <div class="zone-box">
+        <div class="zone-title">Penal Zone</div>
+        <div id="penal_links"></div>
+    </div>
+
+    <div id="chart_modal">
+        <div class="modal-header">
+            <span style="float:left; font-size: 24px; padding-left: 10px; cursor:pointer;" onclick="closeChart()">✕</span>
+            <span id="modal_mkt_name">CHART</span>
+        </div>
+        <table class="chart-table">
+            <thead>
+                <tr><th>WEEK</th><th>MON</th><th>TUE</th><th>WED</th><th>THU</th><th>FRI</th><th>SAT</th><th>SUN</th></tr>
+            </thead>
+            <tbody id="chart_data_body"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbVfz8ynzI6WwENNXk9syRXTfq2VdwbLg",
+            authDomain: "manipal-app-270b3.firebaseapp.com",
+            databaseURL: "https://manipal-app-270b3-default-rtdb.firebaseio.com",
+            projectId: "manipal-app-270b3",
+            storageBucket: "manipal-app-270b3.firebasestorage.app",
+            messagingSenderId: "563904839457",
+            appId: "1:563904839457:web:2f88db438d36f37750c860"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // 1. ಲೋಡ್ ಲೈವ್ ರಿಸಲ್ಟ್ ಮತ್ತು ಲಿಂಕ್‌ಗಳು
+        db.ref('history').on('value', (snapshot) => {
+            const data = snapshot.val();
+            const liveDiv = document.getElementById('live_results');
+            const cLinks = document.getElementById('chart_links');
+            const pLinks = document.getElementById('penal_links');
+            
+            let liveHtml = "";
+            let marketSet = new Set();
+
+            if (data) {
+                const keys = Object.keys(data).sort((a, b) => new Date(data[b].date) - new Date(data[a].date));
+                
+                keys.forEach(key => {
+                    const item = data[key];
+                    marketSet.add(item.mkt);
+                    liveHtml += `<div class="live-card">
+                        <div class="m-name">${item.mkt}</div>
+                        <div class="result-row">${item.open_panna}-${item.jodi}-${item.close_panna}</div>
+                    </div>`;
+                });
+                liveDiv.innerHTML = liveHtml;
+
+                let linkHtml = "";
+                Array.from(marketSet).sort().forEach(m => {
+                    linkHtml += `<a class="market-link" onclick="openChart('${m}')">${m}</a>`;
+                });
+                cLinks.innerHTML = linkHtml;
+                pLinks.innerHTML = linkHtml;
+            }
+        });
+
+        // 2. ಹೊಸ ಚಾರ್ಟ್ ಲಾಜಿಕ್ (ದಿನಾಂಕ ತೆಗೆದು ವಾರದ ದಿನಗಳು ಮಾತ್ರ)
+        function openChart(mkt) {
+            document.getElementById('chart_modal').style.display = "block";
+            document.getElementById('modal_mkt_name').innerText = mkt + " CHART";
+            
+            db.ref('charts/' + mkt).once('value', (snapshot) => {
+                const chartData = snapshot.val() || {};
+                const body = document.getElementById('chart_data_body');
+                body.innerHTML = "";
+
+                const dates = Object.keys(chartData).sort();
+                if(dates.length === 0) {
+                    body.innerHTML = "<tr><td colspan='8'>ಡೇಟಾ ಲಭ್ಯವಿಲ್ಲ</td></tr>";
+                    return;
+                }
+
+                let firstDate = new Date(dates[0]);
+                let start = new Date(firstDate);
+                let day = start.getDay();
+                let diff = start.getDate() - day + (day === 0 ? -6 : 1);
+                start.setDate(diff);
+
+                let today = new Date();
+                let weekCount = 1;
+
+                while (start <= today) {
+                    let end = new Date(start);
+                    end.setDate(start.getDate() + 6);
+                    
+                    // ಇಲ್ಲಿ "Date" ಬದಲಿಗೆ "WEEK 1, WEEK 2..." ಎಂದು ತೋರಿಸುವಂತೆ ಮಾಡಲಾಗಿದೆ
+                    let row = `<tr><td class="date-cell">WEEK<br>${weekCount}</td>`;
+                    let rowHasData = false;
+
+                    for (let d = 0; d < 7; d++) {
+                        let curr = new Date(start);
+                        curr.setDate(start.getDate() + d);
+                        let dStr = curr.toISOString().split('T')[0];
+                        
+                        let val = chartData[dStr] ? chartData[dStr].jodi : "--";
+                        let isRed = (val !== "--" && val.length === 2 && val[0] === val[1]) ? "red" : "";
+                        
+                        row += `<td><span class="jodi-num ${isRed}">${val}</span></td>`;
+                        if(val !== "--") rowHasData = true;
+                    }
+                    row += `</tr>`;
+                    
+                    if(rowHasData) {
+                        body.insertAdjacentHTML('afterbegin', row);
+                        weekCount++;
+                    }
+                    
+                    start.setDate(start.getDate() + 7);
+                }
+            });
+        }
+
+        function closeChart() { document.getElementById('chart_modal').style.display = "none"; }
+    </script>
+</body>
+</html>
